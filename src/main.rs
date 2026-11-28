@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod asar;
+mod hud;
 mod patcher;
 
 use patcher::{TargetKind, TargetStatus};
@@ -886,6 +887,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 2 && args[1] == "--hud" {
+        let pid: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+        hud::run_overlay(pid);
+        return;
+    }
     if args.len() >= 3 && (args[1] == "--install" || args[1] == "--uninstall") {
         let cmd = args[1].as_str();
         let root = PathBuf::from(&args[2]);

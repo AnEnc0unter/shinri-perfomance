@@ -6,6 +6,7 @@
     netFix: true,
     fpsFix: true,
     highPriority: true,
+    ingameHud: true,
     reduceHubFx: true,
     autoTrimOnHide: true,
     blockAutoUpdate: true,
@@ -169,6 +170,17 @@
         cfg.highPriority,
         (v) => {
           cfg.highPriority = v;
+          saveConfig();
+        }
+      )
+    );
+    list.appendChild(
+      makeToggleRow(
+        "HUD-оверлей в игре (тест, borderless)",
+        "Тонкая плашка RAM / сеть / время в верхнем левом углу окна игры, не трогает античит",
+        cfg.ingameHud,
+        (v) => {
+          cfg.ingameHud = v;
           saveConfig();
         }
       )

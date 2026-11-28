@@ -18,7 +18,7 @@ const HTML_HEAD_PATCH: &str = r#"  <link rel="stylesheet" href="./shinri-perf.cs
 const MAIN_HELPERS: &str = r#"var spE=require("electron"),spFs=require("fs"),spPath=require("path"),spOs=require("os"),spCp=require("child_process");
 function spConfigPath(){return spPath.join(spE.app.getPath("userData"),"shinri-perf.json")}
 function spReadConfig(){
-  let fb={netFix:!0,fpsFix:!0,highPriority:!0,reduceHubFx:!0,autoTrimOnHide:!0,blockAutoUpdate:!0,customArgs:""};
+  let fb={netFix:!0,fpsFix:!0,highPriority:!0,ingameHud:!0,reduceHubFx:!0,autoTrimOnHide:!0,blockAutoUpdate:!0,customArgs:""};
   try{
     let fp=spConfigPath();
     if(spFs.existsSync(fp)){
@@ -57,8 +57,18 @@ function spApplyLaunchArgs(args){
 }
 function spBoostPid(pid){
   let spCfg=spReadConfig();
-  if(spCfg.highPriority!==!1&&pid){
+  if(!pid)return;
+  if(spCfg.highPriority!==!1){
     try{spCp.execFile("powershell.exe",["-NoProfile","-Command",`(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).PriorityClass = 'High'`],{windowsHide:!0},()=>{})}catch{}
+  }
+  if(spCfg.ingameHud!==!1){
+    try{
+      let hudExe=spPath.join(spPath.dirname(spE.app.getAppPath()),"shinri-hud.exe");
+      if(spFs.existsSync(hudExe)){
+        let child=spCp.spawn(hudExe,["--hud",String(pid)],{detached:!0,stdio:"ignore",windowsHide:!1});
+        child.unref();
+      }
+    }catch{}
   }
 }
 "#;
@@ -511,6 +521,17 @@ fn install_mod_inner(
         let _ = fs::remove_file(&studio_bak_path);
     }
 
+    if let Ok(cur_exe) = std::env::current_exe() {
+        let is_hud_self = cur_exe
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n.eq_ignore_ascii_case("shinri-hud.exe"))
+            .unwrap_or(false);
+        if !is_hud_self {
+            let _ = fs::copy(&cur_exe, resources_dir.join("shinri-hud.exe"));
+        }
+    }
+
     if clean_userdata {
         clear_mod_userdata(log);
     }
@@ -560,6 +581,7 @@ fn uninstall_mod_inner(
         fs::copy(&bak_file, &asar_path)
             .map_err(|e| format!("Ошибка восстановления app.asar: {e}"))?;
         let _ = fs::remove_file(&bak_file);
+        let _ = fs::remove_file(resources_dir.join("shinri-hud.exe"));
         clear_mod_userdata(log);
         log.push("Shinri Performance удалён, предыдущее состояние Shinri Hub восстановлено.".to_string());
         return Ok(());
