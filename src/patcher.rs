@@ -15,8 +15,7 @@ const HTML_HEAD_PATCH: &str = r#"  <link rel="stylesheet" href="./shinri-perf.cs
   <script defer src="./shinri-perf.js"></script>
 </head>"#;
 
-const MAIN_HELPERS: &str = r#"
-const spE=require("electron"),spFs=require("fs"),spPath=require("path"),spOs=require("os"),spCp=require("child_process");
+const MAIN_HELPERS: &str = r#"var spE=require("electron"),spFs=require("fs"),spPath=require("path"),spOs=require("os"),spCp=require("child_process");
 function spConfigPath(){return spPath.join(spE.app.getPath("userData"),"shinri-perf.json")}
 function spReadConfig(){
   let fb={netFix:!0,fpsFix:!0,highPriority:!0,reduceHubFx:!0,autoTrimOnHide:!0,blockAutoUpdate:!0,customArgs:""};
@@ -230,9 +229,7 @@ fn patch_dynamic_main(mut main_code: String) -> Result<String, String> {
     main_code.insert_str(after_stmt, &format!("spBoostPid({pid_var}?.pid);"));
     main_code.replace_range(args_start..args_end, &format!("spApplyLaunchArgs({orig_args})"));
 
-    main_code.push('\n');
-    main_code.push_str(MAIN_HELPERS);
-    Ok(main_code)
+    Ok(format!("{MAIN_HELPERS}\n{main_code}"))
 }
 
 pub fn detect_hub_roots() -> Vec<PathBuf> {
