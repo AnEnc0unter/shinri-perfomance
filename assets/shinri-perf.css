@@ -8,9 +8,8 @@ html.sp-reduce-fx *::after {
 
 #sp-bar {
   position: fixed;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 14px;
+  left: 175px;
   z-index: 9998;
   display: inline-flex;
   align-items: center;

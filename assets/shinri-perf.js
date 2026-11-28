@@ -318,7 +318,7 @@
     const btn = document.createElement("button");
     btn.id = "sp-open-btn";
     btn.type = "button";
-    btn.textContent = "Perf (F8)";
+    btn.textContent = "Perf";
     btn.addEventListener("click", () => {
       modalEl.classList.add("open");
       refreshBar().then(renderModal);
@@ -337,15 +337,6 @@
       if (e.target === modalEl) modalEl.classList.remove("open");
     });
     document.body.appendChild(modalEl);
-
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "F8") {
-        e.preventDefault();
-        const nextOpen = !modalEl.classList.contains("open");
-        modalEl.classList.toggle("open", nextOpen);
-        if (nextOpen) refreshBar().then(renderModal);
-      }
-    });
   }
 
   async function init() {

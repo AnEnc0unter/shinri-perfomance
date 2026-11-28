@@ -544,7 +544,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
                 hwnd,
                 inst,
                 "BUTTON",
-                "Создать резервную копию оригинала (resources\\app.asar.bak)",
+                "Создать бэкап для отката (resources\\app.asar.perf.bak, не трогает другие моды)",
                 BS_AUTOCHECKBOX | WS_TABSTOP,
                 0,
                 34,
@@ -584,7 +584,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
             );
             unsafe {
                 SendMessageW(c1, BM_SETCHECK, BST_CHECKED as WPARAM, 0);
-                SendMessageW(c2, BM_SETCHECK, BST_CHECKED as WPARAM, 0);
+                let _ = c2;
                 SendMessageW(c3, BM_SETCHECK, BST_CHECKED as WPARAM, 0);
             }
 

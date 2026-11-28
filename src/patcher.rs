@@ -12,7 +12,8 @@ const MOD_JS: &[u8] = include_bytes!("../assets/shinri-perf.js");
 
 const MAIN_RI_TARGET: &str = "function Ri(){d.app.isPackaged&&(Mi(),Ni(),setInterval(()=>{Ni()},ji))}";
 const MAIN_IPC_TARGET: &str = "d.ipcMain.handle(`stApiGet`,(e,t)=>Yi(t))";
-const MAIN_SPAWN_TARGET: &str = "let r=(0,v.spawn)(t.stubPath,t.args,{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});";
+const MAIN_SPAWN_STOCK_ARGS: &str = "let r=(0,v.spawn)(t.stubPath,t.args,{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});";
+const MAIN_SPAWN_STUDIO_ARGS: &str = "r=(0,v.spawn)(t.stubPath,scExtra.length?[...t.args,...scExtra]:t.args,{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});";
 const MAIN_HIDE_TARGET: &str = "H.on(`hide`,()=>{H?.webContents.send(`hubWindowVisible`,!1)})";
 
 const HTML_HEAD_TARGET: &str = "</head>";
@@ -50,15 +51,31 @@ function spGetNetDiag(){
   }
   return{vpn,virtualNics,lan};
 }
+function spApplyLaunchArgs(args){
+  let spCfg=spReadConfig(),
+    spNet=spCfg.netFix!==!1?["+rate","786432","+cl_cmdrate","66","+cl_updaterate","66","+net_maxroutable","1200","+net_splitpacket_maxrate","1048576","+cl_resend","2","+cl_timeout","60","+cl_interp_ratio","1","+cl_lagcompensation","1","+cl_pred_optimize","1"]:[],
+    spFps=spCfg.fpsFix!==!1?["-nojoy","-novid","+gmod_mcore_test","1","+mat_queue_mode","2","+r_queued_decals","1","+r_queued_ropes","1","+cl_threaded_bone_setup","1","+studio_queue_mode","1","+filesystem_max_stdio_read","64","+mem_min_heapsize","128"]:[],
+    spCustom=typeof spCfg.customArgs=="string"?spCfg.customArgs.trim().split(/\s+/).filter(Boolean):[];
+  return[...args,...spNet,...spFps,...spCustom];
+}
+function spBoostPid(pid){
+  let spCfg=spReadConfig();
+  if(spCfg.highPriority!==!1&&pid){
+    try{v.execFile("powershell.exe",["-NoProfile","-Command",`(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).PriorityClass = 'High'`],{windowsHide:!0},()=>{})}catch{}
+  }
+}
 "#;
 
 const MAIN_RI_PATCH: &str = "function Ri(){let e=spReadConfig();if(e&&e.blockAutoUpdate!==!1)return;d.app.isPackaged&&(Mi(),Ni(),setInterval(()=>{Ni()},ji))}";
 
-const MAIN_IPC_PATCH: &str = r#",d.ipcMain.handle("sp:getConfig",()=>spReadConfig()),d.ipcMain.handle("sp:setConfig",(e,t)=>{if(!t||typeof t!="object")return!1;return spWriteConfig(t)}),d.ipcMain.handle("sp:getSysStats",()=>{let tot=x.totalmem(),free=x.freemem(),pct=tot>0?Math.round(((tot-free)/tot)*100):0;return{ramUsedPct:pct,ramFreeGB:+(free/1073741824).toFixed(1),ramTotalGB:+(tot/1073741824).toFixed(1),gmodPid:ai.getPid()??null}}),d.ipcMain.handle("sp:getNetDiag",()=>spGetNetDiag()),d.ipcMain.handle("sp:trimMemory",async()=>{try{if(H){await H.webContents.session.clearCache();H.webContents.setBackgroundThrottling(!0)}return!0}catch{return!1}}),d.ipcMain.handle("sp:checkHubUpdateNow",async()=>{Mi();return await Ni()}),d.app.commandLine.appendSwitch("js-flags","--max-old-space-size=192"),d.app.commandLine.appendSwitch("renderer-process-limit","1")"#;
+const MAIN_IPC_PATCH: &str = r#",d.ipcMain.handle("sp:getConfig",()=>spReadConfig()),d.ipcMain.handle("sp:setConfig",(e,t)=>{if(!t||typeof t!="object")return!1;return spWriteConfig(t)}),d.ipcMain.handle("sp:getSysStats",()=>{let tot=x.totalmem(),free=x.freemem(),pct=tot>0?Math.round(((tot-free)/tot)*100):0;return{ramUsedPct:pct,ramFreeGB:+(free/1073741824).toFixed(1),ramTotalGB:+(tot/1073741824).toFixed(1),gmodPid:ai.getPid()??null}}),d.ipcMain.handle("sp:getNetDiag",()=>spGetNetDiag()),d.ipcMain.handle("sp:trimMemory",async()=>{try{if(H){await H.webContents.session.clearCache();H.webContents.setBackgroundThrottling(!0)}return!0}catch{return!1}}),d.ipcMain.handle("sp:checkHubUpdateNow",async()=>{Mi();return await Ni()})"#;
+
+const MAIN_FLAGS_PATCH: &str = r#",d.app.commandLine.appendSwitch("js-flags","--max-old-space-size=192"),d.app.commandLine.appendSwitch("renderer-process-limit","1")"#;
 
 const MAIN_HIDE_PATCH: &str = r#"H.on(`hide`,()=>{H?.webContents.send(`hubWindowVisible`,!1);let sc=spReadConfig();if(sc.autoTrimOnHide!==!1){H?.webContents.setBackgroundThrottling(!0);H?.webContents.session.clearCache().catch(()=>{})}})"#;
 
-const MAIN_SPAWN_PATCH: &str = r#"let spCfg=spReadConfig(),spNet=spCfg.netFix!==!1?["+rate","786432","+cl_cmdrate","66","+cl_updaterate","66","+net_maxroutable","1200","+net_splitpacket_maxrate","1048576","+cl_resend","2","+cl_timeout","60","+cl_interp_ratio","1","+cl_lagcompensation","1","+cl_pred_optimize","1"]:[],spFps=spCfg.fpsFix!==!1?["-nojoy","-novid","+gmod_mcore_test","1","+mat_queue_mode","2","+r_queued_decals","1","+r_queued_ropes","1","+cl_threaded_bone_setup","1","+studio_queue_mode","1","+filesystem_max_stdio_read","64","+mem_min_heapsize","128"]:[],spCustom=typeof spCfg.customArgs=="string"?spCfg.customArgs.trim().split(/\s+/).filter(Boolean):[],spAll=[...spNet,...spFps,...spCustom],r=(0,v.spawn)(t.stubPath,spAll.length?[...t.args,...spAll]:t.args,{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});if(spCfg.highPriority!==!1&&r.pid){try{v.execFile("powershell.exe",["-NoProfile","-Command",`(Get-Process -Id ${r.pid} -ErrorAction SilentlyContinue).PriorityClass = 'High'`],{windowsHide:!0},()=>{})}catch{}}"#;
+const MAIN_SPAWN_STOCK_PATCH: &str = "let r=(0,v.spawn)(t.stubPath,spApplyLaunchArgs(t.args),{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});spBoostPid(r?.pid);";
+const MAIN_SPAWN_STUDIO_PATCH: &str = "r=(0,v.spawn)(t.stubPath,spApplyLaunchArgs(scExtra.length?[...t.args,...scExtra]:t.args),{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});spBoostPid(r?.pid);";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TargetKind {
@@ -231,14 +248,15 @@ pub fn inspect_target(root: &Path) -> TargetStatus {
             hub_running,
         };
     }
-    let bak_exists = root.join("resources").join("app.asar.bak").is_file();
+    let perf_bak_exists = root.join("resources").join("app.asar.perf.bak").is_file();
+    let legacy_bak_exists = root.join("resources").join("app.asar.bak").is_file();
     let installed = match AsarArchive::from_file(&asar_path) {
         Ok(arc) => arc.has_file("packages/renderer/dist/shinri-perf.js"),
         Err(_) => false,
     };
     let kind = if installed {
         TargetKind::ModInstalled {
-            has_backup: bak_exists,
+            has_backup: perf_bak_exists || legacy_bak_exists,
         }
     } else {
         TargetKind::Clean
@@ -279,23 +297,20 @@ fn install_mod_inner(
 
     let resources_dir = root.join("resources");
     let asar_path = resources_dir.join("app.asar");
-    let backup_path = resources_dir.join("app.asar.bak");
+    let perf_bak_path = resources_dir.join("app.asar.perf.bak");
 
-    let source_path = if backup_path.is_file() {
-        log.push("Найден чистый бэкап app.asar.bak — ставим патч на оригинал...".to_string());
-        backup_path.clone()
+    let source_path = if perf_bak_path.is_file() {
+        log.push("Найден бэкап app.asar.perf.bak — обновляем поверх предыдущего состояния...".to_string());
+        perf_bak_path.clone()
     } else {
         let probe = AsarArchive::from_file(&asar_path)?;
         if probe.has_file("packages/renderer/dist/shinri-perf.js") {
-            return Err("В app.asar уже установлен Shinri Performance, но отсутствует app.asar.bak.".to_string());
-        }
-        if probe.has_file("packages/renderer/dist/shinri-custom.js") {
-            return Err("Обнаружен Shinri Studio без app.asar.bak. Сначала сделайте откат или переустановите хаб.".to_string());
+            return Err("В app.asar уже установлен Shinri Performance, но отсутствует app.asar.perf.bak.".to_string());
         }
         if create_backup {
-            log.push("Создание резервной копии resources\\app.asar.bak...".to_string());
-            fs::copy(&asar_path, &backup_path)
-                .map_err(|e| format!("Ошибка создания бэкапа app.asar.bak: {e}"))?;
+            log.push("Сохранение базы отката resources\\app.asar.perf.bak (существующие моды сохраняются)...".to_string());
+            fs::copy(&asar_path, &perf_bak_path)
+                .map_err(|e| format!("Ошибка создания бэкапа app.asar.perf.bak: {e}"))?;
         }
         asar_path.clone()
     };
@@ -307,12 +322,8 @@ fn install_mod_inner(
     let mut main_code = String::from_utf8(main_bytes)
         .map_err(|_| "Файл packages/main/dist/index.cjs не является UTF-8".to_string())?;
 
-    if !main_code.contains(MAIN_RI_TARGET)
-        || !main_code.contains(MAIN_IPC_TARGET)
-        || !main_code.contains(MAIN_SPAWN_TARGET)
-        || !main_code.contains(MAIN_HIDE_TARGET)
-    {
-        return Err("Версия Shinri Hub несовместима с патчем (не найдены якоря в index.cjs).".to_string());
+    if !main_code.contains(MAIN_IPC_TARGET) {
+        return Err("Версия Shinri Hub несовместима с патчем (не найден IPC-якорь в index.cjs).".to_string());
     }
 
     let html_bytes = archive.read_file_bytes("packages/renderer/dist/index.html")?;
@@ -323,12 +334,33 @@ fn install_mod_inner(
         return Err("Версия Shinri Hub несовместима с патчем (не найден CSS-якорь в index.html).".to_string());
     }
 
-    log.push("Внедрение оптимизаций RAM, UDP/пинга и FPS в app.asar...".to_string());
-    let ri_replacement = format!("{MAIN_HELPERS}{MAIN_RI_PATCH}");
-    main_code = main_code.replacen(MAIN_RI_TARGET, &ri_replacement, 1);
-    main_code = main_code.replacen(MAIN_IPC_TARGET, &format!("{MAIN_IPC_TARGET}{MAIN_IPC_PATCH}"), 1);
-    main_code = main_code.replacen(MAIN_SPAWN_TARGET, MAIN_SPAWN_PATCH, 1);
-    main_code = main_code.replacen(MAIN_HIDE_TARGET, MAIN_HIDE_PATCH, 1);
+    log.push("Внедрение оптимизаций RAM, UDP/пинга и FPS (поверх активной сборки)...".to_string());
+
+    if main_code.contains(MAIN_RI_TARGET) {
+        main_code = main_code.replacen(MAIN_RI_TARGET, MAIN_RI_PATCH, 1);
+    }
+
+    let mut ipc_add = MAIN_IPC_PATCH.to_string();
+    if !main_code.contains("--max-old-space-size") && !main_code.contains("renderer-process-limit") {
+        ipc_add.push_str(MAIN_FLAGS_PATCH);
+    }
+    main_code = main_code.replacen(MAIN_IPC_TARGET, &format!("{MAIN_IPC_TARGET}{ipc_add}"), 1);
+
+    if main_code.contains(MAIN_SPAWN_STOCK_ARGS) {
+        main_code = main_code.replacen(MAIN_SPAWN_STOCK_ARGS, MAIN_SPAWN_STOCK_PATCH, 1);
+    } else if main_code.contains(MAIN_SPAWN_STUDIO_ARGS) {
+        main_code = main_code.replacen(MAIN_SPAWN_STUDIO_ARGS, MAIN_SPAWN_STUDIO_PATCH, 1);
+    } else {
+        return Err("Не найден совместимый вызов запуска игры в index.cjs.".to_string());
+    }
+
+    if main_code.contains(MAIN_HIDE_TARGET) {
+        main_code = main_code.replacen(MAIN_HIDE_TARGET, MAIN_HIDE_PATCH, 1);
+    }
+
+    main_code.push('\n');
+    main_code.push_str(MAIN_HELPERS);
+
     html_code = html_code.replacen(HTML_HEAD_TARGET, HTML_HEAD_PATCH, 1);
 
     let mut overrides = HashMap::new();
@@ -373,19 +405,28 @@ fn uninstall_mod_inner(
 
     let resources_dir = root.join("resources");
     let asar_path = resources_dir.join("app.asar");
-    let backup_path = resources_dir.join("app.asar.bak");
+    let perf_bak_path = resources_dir.join("app.asar.perf.bak");
+    let legacy_bak_path = resources_dir.join("app.asar.bak");
 
-    if backup_path.is_file() {
-        log.push("Восстановление оригинального app.asar из app.asar.bak...".to_string());
-        fs::copy(&backup_path, &asar_path)
+    let restore_from = if perf_bak_path.is_file() {
+        Some((perf_bak_path, "app.asar.perf.bak"))
+    } else if legacy_bak_path.is_file() {
+        Some((legacy_bak_path, "app.asar.bak"))
+    } else {
+        None
+    };
+
+    if let Some((bak_file, label)) = restore_from {
+        log.push(format!("Восстановление app.asar из {label}..."));
+        fs::copy(&bak_file, &asar_path)
             .map_err(|e| format!("Ошибка восстановления app.asar: {e}"))?;
-        let _ = fs::remove_file(&backup_path);
+        let _ = fs::remove_file(&bak_file);
         clear_mod_userdata(log);
-        log.push("Оригинальный Shinri Hub полностью восстановлен.".to_string());
+        log.push("Shinri Performance удалён, предыдущее состояние Shinri Hub восстановлено.".to_string());
         return Ok(());
     }
 
-    Err("Не найден файл резервной копии resources\\app.asar.bak.".to_string())
+    Err("Не найден файл резервной копии app.asar.perf.bak.".to_string())
 }
 
 fn clear_mod_userdata(log: &mut Vec<String>) {
@@ -394,7 +435,7 @@ fn clear_mod_userdata(log: &mut Vec<String>) {
         for sub in ["st-hub", "Shinri Trial"] {
             let p = base.join(sub).join("shinri-perf.json");
             if p.is_file() && fs::remove_file(&p).is_ok() {
-                log.push(format!("Очищен прошлый конфиг оптимизатора ({sub}): shinri-perf.json"));
+                log.push(format!("Очищен конфиг оптимизатора ({sub}): shinri-perf.json"));
             }
         }
     }
@@ -435,7 +476,7 @@ mod tests {
 
         let mut logs = Vec::new();
         install_mod_inner(&tmp_root, true, false, false, false, &mut logs).unwrap();
-        assert!(res_dir.join("app.asar.bak").is_file());
+        assert!(res_dir.join("app.asar.perf.bak").is_file());
 
         let st2 = inspect_target(&tmp_root);
         assert_eq!(st2.kind, TargetKind::ModInstalled { has_backup: true });
@@ -450,6 +491,10 @@ mod tests {
         assert!(main_js.contains("net_maxroutable"));
         assert!(main_js.contains("gmod_mcore_test"));
         assert!(!main_js.contains("C:\\Users\\"));
+
+        let perf_js = String::from_utf8(patched.read_file_bytes("packages/renderer/dist/shinri-perf.js").unwrap()).unwrap();
+        assert!(!perf_js.contains("keydown"));
+        assert!(!perf_js.contains("F8"));
 
         let check_js_path = tmp_root.join("check_perf_main.cjs");
         fs::write(&check_js_path, main_js.as_bytes()).unwrap();
@@ -474,7 +519,66 @@ mod tests {
         uninstall_mod_inner(&tmp_root, false, false, &mut logs3).unwrap();
         let st3 = inspect_target(&tmp_root);
         assert_eq!(st3.kind, TargetKind::Clean);
-        assert!(!res_dir.join("app.asar.bak").exists());
+        assert!(!res_dir.join("app.asar.perf.bak").exists());
+
+        let _ = fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
+    fn perf_stacks_on_top_of_wallpaper_mod_and_preserves_it() {
+        let Some(orig) = std::env::var_os("SHINRI_TEST_ORIG_ASAR").map(PathBuf::from) else {
+            return;
+        };
+        if !orig.is_file() {
+            return;
+        }
+        let tmp_root = std::env::temp_dir().join("shinri_perf_stack_test_hub");
+        let res_dir = tmp_root.join("resources");
+        let _ = fs::remove_dir_all(&tmp_root);
+        fs::create_dir_all(&res_dir).unwrap();
+        fs::write(tmp_root.join("Shinri Hub.exe"), b"stub").unwrap();
+        fs::copy(&orig, res_dir.join("app.asar.bak")).unwrap();
+
+        let base = AsarArchive::from_file(&orig).unwrap();
+        let mut main_wp = String::from_utf8(base.read_file_bytes("packages/main/dist/index.cjs").unwrap()).unwrap();
+        let mut html_wp = String::from_utf8(base.read_file_bytes("packages/renderer/dist/index.html").unwrap()).unwrap();
+        main_wp = main_wp.replacen(
+            MAIN_SPAWN_STOCK_ARGS,
+            "let scExtra=[];let r=(0,v.spawn)(t.stubPath,scExtra.length?[...t.args,...scExtra]:t.args,{cwd:t.hostDir,env:t.env,detached:!0,stdio:`ignore`,windowsHide:!1});",
+            1,
+        );
+        html_wp = html_wp.replacen(HTML_HEAD_TARGET, "<script defer src=\"./custom-wallpaper.js\"></script></head>", 1);
+        let mut wp_over = HashMap::new();
+        wp_over.insert("packages/main/dist/index.cjs".to_string(), main_wp.into_bytes());
+        wp_over.insert("packages/renderer/dist/index.html".to_string(), html_wp.into_bytes());
+        wp_over.insert("packages/renderer/dist/custom-wallpaper.js".to_string(), b"window.__wp=1;".to_vec());
+        base.repack_to_file(&res_dir.join("app.asar"), &wp_over, &[]).unwrap();
+
+        let mut logs = Vec::new();
+        install_mod_inner(&tmp_root, true, false, false, false, &mut logs).unwrap();
+
+        let stacked = AsarArchive::from_file(&res_dir.join("app.asar")).unwrap();
+        assert!(stacked.has_file("packages/renderer/dist/custom-wallpaper.js"));
+        assert!(stacked.has_file("packages/renderer/dist/shinri-perf.js"));
+        let stacked_html = String::from_utf8(stacked.read_file_bytes("packages/renderer/dist/index.html").unwrap()).unwrap();
+        assert!(stacked_html.contains("custom-wallpaper.js"));
+        assert!(stacked_html.contains("shinri-perf.js"));
+
+        let stacked_main = String::from_utf8(stacked.read_file_bytes("packages/main/dist/index.cjs").unwrap()).unwrap();
+        let check_js_path = tmp_root.join("check_stacked_main.cjs");
+        fs::write(&check_js_path, stacked_main.as_bytes()).unwrap();
+        let node_status = Command::new("node")
+            .args(["--check", check_js_path.to_str().unwrap()])
+            .status()
+            .unwrap();
+        assert!(node_status.success());
+
+        let mut logs_un = Vec::new();
+        uninstall_mod_inner(&tmp_root, false, false, &mut logs_un).unwrap();
+        let restored = AsarArchive::from_file(&res_dir.join("app.asar")).unwrap();
+        assert!(restored.has_file("packages/renderer/dist/custom-wallpaper.js"));
+        assert!(!restored.has_file("packages/renderer/dist/shinri-perf.js"));
+        assert!(res_dir.join("app.asar.bak").is_file());
 
         let _ = fs::remove_dir_all(&tmp_root);
     }
