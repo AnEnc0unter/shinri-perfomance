@@ -885,6 +885,26 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 3 && (args[1] == "--install" || args[1] == "--uninstall") {
+        let cmd = args[1].as_str();
+        let root = PathBuf::from(&args[2]);
+        let clean = args.iter().any(|a| a == "--clean");
+        let mut logs = Vec::new();
+        let res = if cmd == "--install" {
+            patcher::install_mod(&root, true, clean, true, &mut logs)
+        } else {
+            patcher::uninstall_mod(&root, true, &mut logs)
+        };
+        for l in &logs {
+            println!("{l}");
+        }
+        if let Err(e) = res {
+            eprintln!("ERROR: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     unsafe {
         SetProcessDPIAware();
         let inst = GetModuleHandleW(null());
